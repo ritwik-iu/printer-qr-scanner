@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: printer-qr-scanner
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 1 --threads 8 --bind 0.0.0.0:$PORT wsgi:app
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: SECRET_KEY
+        generateValue: true
+      - key: OTP_DEV_MODE
+        value: "0"
+    # Note: For permanent SQLite storage across restarts, upgrade to a Starter plan
+    # and uncomment the disk section + set DATA_DIR=/var/data:
+    #   - key: DATA_DIR
+    #     value: /var/data
+    # disk:
+    #   name: shop-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

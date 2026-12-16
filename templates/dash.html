@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% macro action_url(o, name) %}{{ url_for('pc_order_action', access_key=pc.access_key, order_id=o.id, action=name) if pc else url_for('order_action', order_id=o.id, action=name) }}{% endmacro %}
+{% macro act(o, name, label, cls='') %}
+<form method="post" action="{{ action_url(o, name) }}" class="in">
+<input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ cls }}">{{ label }}</button></form>{% endmacro %}
+{% block body %}
+<h2 class="top">{{ shop.shop }}{% if pc %} · {{ pc.name }} ({{ pc.role }}){% endif %}</h2>
+<div class="card">
+{% if pc %}
+<p>PC Station: <b>{{ pc.name }}</b> · Status: <b>{{ 'OPEN' if open else 'CLOSED' }}</b></p>
+<a class="btn" href="{{ url_for('pc_dashboard', access_key=pc.access_key, all=0 if show_all else 1) }}">
+{{ 'Show My PC Orders Only' if show_all else 'Show All Shop Orders' }}</a>
+{% else %}
+<a class="btn" href="{{ url_for('settings') }}">Rates and Settings</a>
+<form method="post" action="/toggle" class="in"><input type="hidden" name="csrf" value="{{ csrf }}">
+<button class="{{ 'red' if shop.accepting else 'green' }}">{{ 'STOP scanner' if shop.accepting else 'START scanner' }}</button></form>
+<form method="post" action="/logout" class="in"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Logout</button></form>
+{% if shop.require_code %}<p>Ivaala counter code: <b style="font-size:28px">{{ code }}</b></p>{% endif %}
+<p>Status: <b>{{ 'OPEN' if open else 'CLOSED' }}</b> · UPI: <b>{{ shop.upi or 'Not set' }}</b>{% if not shop.upi %} (<a href="{{ url_for('settings') }}">Add UPI ID</a>){% endif %}</p>
+<img class="qr" src="/qr.png" alt="Shop QR"><br><small>{{ url }}</small><br><a class="btn" href="/qr.png" download="shop-qr.png">Download QR</a>
+<hr>
+<div><b>Shop PCs:</b>
+{% for c in pcs %}
+<a class="btn" href="{{ url_for('pc_dashboard', access_key=c.access_key) }}" target="_blank">{{ c.name }} ({{ c.role }})</a>
+{% else %}<small>Inka vere PCs add cheyaledu.</small>{% endfor %}
+<form method="post" action="/pcs" style="margin-top:6px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="dash">
+<input name="name" placeholder="Kotha PC name (e.g. PC 2 / Photo PC)" style="width:auto;min-width:210px" required>
+<select name="role" style="width:auto"><option>All</option><option>Documents</option><option>Photos</option><option>Colour Print</option><option>B/W Xerox</option></select>
+<button>Add PC</button></form>
+{% if pcs %}
+<form method="get" action="/" class="in"><select name="pc" onchange="this.form.submit()" style="width:auto">
+<option value="">Filter: All PCs</option>
+{% for c in pcs %}<option value="{{ c.name }}" {{ 'selected' if pc_filter == c.name }}>{{ c.name }}</option>{% endfor %}
+</select></form>
+{% endif %}
+</div>
+{% endif %}
+</div>
+{% if not pc %}
+<h2 class="top">Today</h2><div class="stats">
+<div>Orders<b>{{ stats.total }}</b></div><div>Pending<b>{{ stats.pending }}</b></div>
+<div>Printed<b>{{ stats.printed }}</b></div><div>Pages<b>{{ stats.pages }}</b></div>
+<div>Cash<b>{{ stats.cash|rs }}</b></div><div>UPI<b>{{ stats.upi|rs }}</b></div><div>Total due<b>{{ stats.due|rs }}</b></div></div>
+{% endif %}
+{% for kind, title in [('document','Documents'),('photo','Photos')] %}
+<h2 class="top">{{ title }}</h2>
+{% for o in orders if o.kind == kind %}<div class="card">
+<b>{{ o.sender }}</b> · {{ o.mobile }} · {{ o.created[5:16] }}<br>
+{{ o.options|join(', ') }} · {{ o.pages }} pages · <b>{{ o.amount|rs }}</b> · {{ o.pay|upper }}<br>
+Status: <b>{{ o.status }}{{ ' and paid' if o.paid }}</b> {{ o.printer }}
+{% if o.pc_name %}<small> · PC: <b>{{ o.pc_name }}</b></small>{% endif %}
+{% if o.paid_via %}<small>({{ o.paid_via }})</small>{% endif %}
+{% if o.utr %}<small> · UTR: {{ o.utr }}</small>{% endif %}<br>
+{% if o.print_msg %}<small>Print: {{ o.print_msg }}</small><br>{% endif %}
+{% for f in o.files %}{% if o.status not in ('rejected','expired','cancelled') %}
+<a href="{{ url_for('pc_view_file', access_key=pc.access_key, file_id=f.id) if pc else url_for('view_file', file_id=f.id) }}" target="_blank">{{ f.name }}</a> ({{ f.pages }}p)<br>{% endif %}{% endfor %}
+{% if pcs and o.status in ('pending','approved') %}
+<form method="post" action="{{ action_url(o, 'assign-pc') }}" class="in">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<select name="pc_name"><option value="">Any PC</option>{% for c in pcs %}<option value="{{ c.name }}" {{ 'selected' if o.pc_name == c.name }}>{{ c.name }}</option>{% endfor %}</select>
+<button>Assign PC</button></form>
+{% endif %}
+{% if o.status == 'pending' %}{{ act(o,'approve','Approve','green') }}{{ act(o,'reject','Reject','red') }}{% endif %}
+{% if o.status == 'approved' %}
+<form method="post" action="{{ action_url(o, 'print') }}" class="in">
+<input type="hidden" name="csrf" value="{{ csrf }}">{% if printers %}<select name="printer">
+{% for p in printers %}<option>{{ p.name }}</option>{% endfor %}</select>{% endif %}
+<button>Direct Print</button></form>
+<form method="post" action="{{ action_url(o, 'printed') }}" class="in">
+<input type="hidden" name="csrf" value="{{ csrf }}">{% if printers %}<select name="printer">
+{% for p in printers %}<option>{{ p.name }}</option>{% endfor %}</select>{% endif %}
+<button class="green">Mark printed</button></form>{% endif %}
+{% if o.kind == 'document' and (o.status == 'approved' or (o.status == 'printed' and not o.paid)) %}{{ act(o,'save','Save to PC') }}{% endif %}
+{% if o.status in ('pending','approved','printed') and not o.paid %}
+{% for m in ('cash','upi') %}<form method="post" action="{{ action_url(o, 'paid') }}" class="in">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="method" value="{{ m }}">
+<button>Got {{ m|upper }}</button></form>{% endfor %}{% endif %}
+</div>{% else %}<div class="card">Inka orders levu</div>{% endfor %}{% endfor %}
+<button onclick="localStorage.setItem('sound','1');beep()">Sound ON</button>
+<script>
+function beep(){try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.start();o.stop(a.currentTime+.4)}catch(e){}}
+try{const n={{ stats.pending }},old=+localStorage.getItem('pending-{{ shop.id }}');
+if(n>old&&localStorage.getItem('sound'))beep();localStorage.setItem('pending-{{ shop.id }}',n)}catch(e){}
+</script>
+<script>setInterval(()=>{ if(!['SELECT','INPUT'].includes(document.activeElement.tagName)) location.reload() }, 10000)</script>
+{% endblock %}

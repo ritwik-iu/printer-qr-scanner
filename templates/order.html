@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% block head %}
+{% if order.status in ('pending','approved') or (order.status == 'printed' and not order.paid) %}
+<script>setInterval(()=>{ if(document.activeElement?.tagName!=='INPUT') location.reload() }, 5000)</script>
+{% endif %}
+{% endblock %}
+{% block body %}<h2 class="top">{{ shop.shop }}</h2><div class="card">
+<p>{{ order.sender }} · {{ order.pages }} pages</p><h2>{{ order.amount|rs }}</h2>
+<p>Status: <b>{{ order.status }}{{ ' and paid' if order.paid }}</b>
+{% if order.paid and order.paid_via %} ({{ order.paid_via }}){% endif %}</p>
+{% if order.utr %}<p><small>Submitted UTR: <b>{{ order.utr }}</b></small></p>{% endif %}
+{% if not order.paid and order.status not in ('rejected','cancelled','expired') %}
+{% if order.pay == 'upi' or order.status == 'printed' or (shop.advance and order.amount >= shop.advance) %}
+{% if order.status == 'pending' and shop.advance and order.amount >= shop.advance %}<p><b>Advance payment kavali.</b></p>{% endif %}
+{% if rzp_key_id %}<p><button type="button" class="green" onclick="payRazorpay()">Pay Online (Auto-Verify)</button></p>{% endif %}
+{% if upi %}<p>UPI tho pay cheyandi (<b>{{ shop.upi }}</b>) <button type="button" onclick="copyUpi(this)">Copy UPI ID</button></p>
+<img class="qr" src="{{ url_for('upi_png', token=shop.token, order_id=order.id) }}" alt="UPI QR">
+<br><a class="btn green" href="{{ upi }}">Open UPI App (GPay / PhonePe / Paytm)</a>
+<form method="post" action="{{ url_for('submit_utr', token=shop.token, order_id=order.id) }}" style="margin-top:8px">
+<input name="utr" placeholder="UPI UTR / Ref No (auto-verify kosam)" value="{{ order.utr or '' }}" minlength="10" maxlength="32" required>
+<button>Submit UTR</button></form>{% endif %}
+<p>Leda counter lo cash ivvandi.</p>
+{% else %}
+<p>Print ayyaka payment cheyandi.</p>
+{% if upi %}<form method="post" action="{{ url_for('switch_to_upi', token=shop.token, order_id=order.id) }}" class="in">
+<button class="green">Pay now via UPI</button></form>{% endif %}
+{% endif %}
+{% endif %}
+{% if order.status == 'pending' and not order.paid %}<form method="post" action="{{ url_for('cancel_order', token=shop.token, order_id=order.id) }}"><button class="red">Cancel order</button></form>{% endif %}
+<a href="{{ url_for('customer', token=shop.token) }}">Inko file pampandi</a></div>
+{% if upi %}
+<script>
+function copyUpi(btn){
+  navigator.clipboard?.writeText('{{ shop.upi }}');
+  btn.textContent = 'Copied!';
+  setTimeout(()=>{ btn.textContent = 'Copy UPI ID'; }, 2000);
+}
+</script>
+{% endif %}
+{% if rzp_key_id and not order.paid %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+async function payRazorpay(){
+  const res = await fetch('{{ url_for("rzp_create", token=shop.token, order_id=order.id) }}', {method:'POST'});
+  const data = await res.json();
+  if(!data.ok){ alert(data.error || 'Payment start fail'); return; }
+  const rzp = new Razorpay({
+    key: data.key_id,
+    amount: data.amount,
+    currency: 'INR',
+    name: data.shop_name,
+    order_id: data.rzp_order_id,
+    prefill: { name: data.sender, contact: data.mobile },
+    handler: async function(resp){
+      const vr = await fetch('{{ url_for("rzp_verify", token=shop.token, order_id=order.id) }}', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(resp)
+      });
+      const vd = await vr.json();
+      if(vd.ok) location.reload();
+      else alert(vd.error || 'Verification fail');
+    }
+  });
+  rzp.open();
+}
+</script>
+{% endif %}
+{% endblock %}

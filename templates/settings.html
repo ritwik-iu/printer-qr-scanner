@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% block body %}
+<h2 class="top">Settings <a class="btn" href="/">Dashboard</a></h2>
+<form method="post" enctype="multipart/form-data" class="card"><input type="hidden" name="csrf" value="{{ csrf }}">
+<h3>Rates in ₹ (empty = service ledu)</h3>
+{% for key, label in all_rates %}<label>{{ label }}<input name="{{ key }}" type="number" step="0.01" min="0"
+ value="{{ '%.2f'|format(rates[key]/100) if rates.get(key) else '' }}"></label>{% endfor %}
+<h3>Payment and time</h3>
+<label>UPI ID<input name="upi" value="{{ shop.upi }}" placeholder="name@bank"></label>
+<label>Open time<input name="open_time" type="time" value="{{ shop.open_time }}"></label>
+<label>Close time<input name="close_time" type="time" value="{{ shop.close_time }}"></label>
+<label>Ee amount ki paina advance payment (₹, 0 = vaddu)<input name="advance" type="number" min="0" step="1" value="{{ (shop.advance/100)|int }}"></label>
+<label><input type="checkbox" name="require_code" {{ 'checked' if shop.require_code }}>Order ki 4-digit counter code adagali</label><br>
+<label><input type="checkbox" name="require_customer_otp" {{ 'checked' if shop.require_customer_otp }}>Order ki customer mobile OTP verify cheyali</label><br>
+<label><input type="checkbox" name="auto_delete" {{ 'checked' if shop.auto_delete }}>24 hours tarvatha finished files delete cheyali</label>
+<h3>Payment Auto-Verify (Optional)</h3>
+<label>Razorpay Key ID<input name="rzp_key_id" value="{{ shop.rzp_key_id or '' }}" placeholder="rzp_live_..."></label>
+<label>Razorpay Key Secret<input name="rzp_key_secret" type="password" value="{{ shop.rzp_key_secret or '' }}" placeholder="Razorpay secret"></label>
+<p><small>UPI SMS Auto-Verify Webhook URL: <code>{{ webhook_url }}</code><br>
+Header <code>X-Webhook-Secret</code>: <code>{{ shop.webhook_secret }}</code></small></p>
+<label>Shop photo (background)<input name="background" type="file" accept=".jpg,.jpeg,.png"></label>
+<button>Save</button></form>
+<div class="card"><h3>Printers</h3>
+<form method="post" action="/printers/discover" style="margin-bottom:8px">
+<input type="hidden" name="csrf" value="{{ csrf }}"><button class="green">Detect PC Printers</button></form>
+{% for p in printers %}<form method="post" action="{{ url_for('delete_printer', pid=p.id) }}">
+<input type="hidden" name="csrf" value="{{ csrf }}">{{ p.name }} ({{ p.kind }}) <button class="red">Remove</button></form>{% endfor %}
+<form method="post" action="/printers"><input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="name" placeholder="Printer name" required><select name="kind"><option>B/W laser</option><option>Colour</option>
+<option>Photo</option><option>Xerox machine</option></select><button>Add printer</button></form></div>
+<div class="card"><h3>Shop PCs (Other Computers in Shop)</h3>
+<p><small>Shop lo unna vere PCs ki ee link open cheste login lekunda orders chusi print cheyochu.</small></p>
+{% for c in pcs %}
+<div style="margin:8px 0;padding:8px;background:#f8fafc;border-radius:8px">
+<b>{{ c.name }}</b> ({{ c.role }}) ·
+<a class="btn" href="{{ url_for('pc_dashboard', access_key=c.access_key) }}" target="_blank">Open PC</a>
+<button type="button" onclick="navigator.clipboard?.writeText('{{ base }}/pc/{{ c.access_key }}');this.textContent='Copied!'">Copy Link</button>
+<form method="post" action="{{ url_for('delete_pc', pc_id=c.id) }}" class="in">
+<input type="hidden" name="csrf" value="{{ csrf }}"><button class="red">Remove</button></form><br>
+<small>{{ base }}/pc/{{ c.access_key }}</small>
+</div>
+{% endfor %}
+<form method="post" action="/pcs"><input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="name" placeholder="PC name (e.g. Counter PC 2, Photo PC)" required>
+<select name="role"><option>All</option><option>Documents</option><option>Photos</option><option>Colour Print</option><option>B/W Xerox</option></select>
+<button>Add PC</button></form></div>
+<form method="post" action="/delete-account" class="card" onsubmit="return confirm('Account, QR, orders anni delete avuthayi. Sure?')">
+<input type="hidden" name="csrf" value="{{ csrf }}"><h3>Delete account</h3>
+<input name="password" type="password" placeholder="Password" required><button class="red">Delete account</button></form>
+{% endblock %}

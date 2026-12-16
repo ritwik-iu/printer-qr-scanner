@@ -1,0 +1,9 @@
+flask
+qrcode[pil]
+pypdf
+python-docx
+reportlab
+waitress
+gunicorn
+python-dotenv
+pytest

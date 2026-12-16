@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block body %}
+<h2 class="top">Printer QR Scanner: Shop Owner</h2>
+{% if mode == 'register' %}
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="owner" placeholder="Name" required><input name="shop" placeholder="Shop name" required>
+<input name="address" placeholder="Address" required><input name="email" type="email" placeholder="Email" required>
+<input name="mobile" placeholder="Mobile number" pattern="\d{10}" required>
+<input name="upi" placeholder="UPI ID (optional, e.g. name@bank)">
+<input name="password" type="password" placeholder="Password (8+)" minlength="8" required>
+<button>Register</button> <a href="{{ url_for('login') }}">Login</a>
+</form>
+{% elif mode == 'forgot' %}
+<div class="card">
+<h3>Reset Password via OTP</h3>
+<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="step" value="send">
+<input name="user" placeholder="Mobile number or Email" value="{{ user or '' }}" required>
+<button>Send OTP</button>
+</form>
+{% if otp_sent %}
+<hr>
+<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="step" value="verify">
+<input type="hidden" name="user" value="{{ user or '' }}">
+<input name="otp" placeholder="6-digit OTP" pattern="\d{6}" inputmode="numeric" required>
+<input name="password" type="password" placeholder="New password (8+)" minlength="8" required>
+<button class="green">Verify &amp; Reset Password</button>
+</form>
+{% endif %}
+<p><a href="{{ url_for('login') }}">Back to Login</a></p>
+</div>
+{% else %}
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}">
+<input name="user" placeholder="Mobile number or Email" required>
+<input name="password" type="password" placeholder="Password" required>
+<button>Login</button> <a href="{{ url_for('register') }}">Register</a> · <a href="{{ url_for('forgot_password') }}">Forgot password?</a>
+</form>
+{% endif %}
+{% endblock %}
